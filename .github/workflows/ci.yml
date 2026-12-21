@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    name: Syntax checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell scripts
+        run: |
+          for f in scripts/*.sh tools/*.sh gui-v1/gui-v1.sh package/Ventus/setup \
+                   daemon/service/run daemon/service/log/run \
+                   daemon/service-dbus/run daemon/service-dbus/log/run \
+                   package/Ventus/services/*/run package/Ventus/services/*/log/run; do
+            bash -n "$f" || { echo "syntax error in $f"; exit 1; }
+          done
+      - name: Python
+        run: python3 -m py_compile daemon/ventus-fand.py daemon/ventus-dbus.py tests/test_fand.py tests/test_dbus.py
+
+  test-control:
+    name: Control service tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: test_fand (Python 3.8, like Venus OS)
+        run: |
+          docker run --rm -v "$PWD":/src:ro -w /src/tests python:3.8-alpine \
+            python3 -m unittest -v test_fand
+
+  test-dbus:
+    name: D-Bus end-to-end tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build test image
+        run: docker build -t ventus-dbus-test -f tools/Dockerfile.dbustest tools/
+      - name: test_dbus
+        run: |
+          docker run --rm -v "$PWD":/src:ro -w /src/tests ventus-dbus-test \
+            python3 -m unittest -v test_dbus
+
+  overlay-and-package:
+    name: Overlay and package build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test the overlays
+        run: |
+          mkdir -p out cache
+          docker build -t ventus-dtc tools/
+          docker run --rm -v "$PWD":/src:ro -v "$PWD/out":/out -v "$PWD/cache":/cache \
+            ventus-dtc sh /src/tools/build-and-test.sh
+      - name: Build the SetupHelper package
+        run: |
+          mkdir -p dist
+          cp out/ventus-pwm.dtbo dist/
+          sh tools/build-package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ventus-package
+          path: |
+            dist/Ventus-*.tar.gz
+            dist/ventus-pwm.dtbo

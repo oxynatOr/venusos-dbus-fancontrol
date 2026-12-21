@@ -12,7 +12,7 @@
   <img alt="Python 3, stdlib only" src="https://img.shields.io/badge/python-3%20(stdlib%20only)-yellow">
 </p>
 
-> Repository: [`venusos-dbus-fancontrol`](https://github.com/oxynatOr/venusos-dbus-fancontrol) · Project name: **Ventus** (Latin for "wind")
+> Repository: [`venusos-dbus-fancontrol`](https://github.com/oxynatOr/venusos-dbus-fancontrol) · Project name: **Ventus** (Latin for "wind") · 📖 [Documentation site](https://oxynator.github.io/venusos-dbus-fancontrol/)
 
 ## Highlights
 

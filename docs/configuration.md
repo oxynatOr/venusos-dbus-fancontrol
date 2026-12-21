@@ -1,6 +1,11 @@
+---
+title: Configuration
+nav_order: 4
+---
+
 # Configuration and control modes
 
-[← Back to the README](../README.md)
+[← Home](index.md)
 
 Base values are in `ventus.conf` (package: `/data/setupOptions/Ventus/`, manual: `/data/ventus/`); changes made in the GUI take precedence. Modes:
 

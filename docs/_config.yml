@@ -1,0 +1,17 @@
+title: Ventus
+description: PWM fan control for Victron Venus OS on the Raspberry Pi 4
+remote_theme: just-the-docs/just-the-docs
+url: https://oxynator.github.io
+baseurl: /venusos-dbus-fancontrol
+color_scheme: light
+search_enabled: true
+heading_anchors: true
+aux_links:
+  "View on GitHub":
+    - "https://github.com/oxynatOr/venusos-dbus-fancontrol"
+plugins:
+  - jekyll-remote-theme
+  - jekyll-relative-links
+relative_links:
+  enabled: true
+  collections: false

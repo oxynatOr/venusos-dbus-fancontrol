@@ -1,0 +1,63 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please fill in as much as you can. Do **not** paste passwords, tokens or your VRM portal ID.
+  - type: input
+    id: ventus-version
+    attributes:
+      label: Ventus version
+      description: "`cat /data/Ventus/version` (package) or `python3 /data/ventus/ventus-fand.py --version` (manual)"
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: input
+    id: venus-version
+    attributes:
+      label: Venus OS version and GUI
+      description: Settings → Firmware → Online updates, and whether you use gui-v1 or gui-v2
+      placeholder: v3.70, gui-v2
+    validations:
+      required: true
+  - type: dropdown
+    id: install-way
+    attributes:
+      label: Installation
+      options:
+        - SetupHelper package
+        - Manual (install.sh)
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware
+      description: Raspberry Pi model and fan
+      placeholder: Raspberry Pi 4, Noctua NF-A4x10 5V PWM
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: textarea
+    id: check
+    attributes:
+      label: Output of check.sh
+      description: "`sh /data/Ventus/check.sh` (package) or `sh /data/ventus/check.sh` (manual)"
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`tail -n 100 /var/log/Ventus/current | tai64nlocal` and `/var/log/VentusDbus/current` (manual: `/var/log/ventus*/current`)"
+      render: text

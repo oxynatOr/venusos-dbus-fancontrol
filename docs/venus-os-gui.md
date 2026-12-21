@@ -1,6 +1,11 @@
+---
+title: Display and control
+nav_order: 3
+---
+
 # Display and control in Venus OS
 
-[← Back to the README](../README.md)
+[← Home](index.md)
 
 D-Bus service `com.victronenergy.switch.ventus`, device instance 150. There are three user interfaces; all of them operate the same values:
 

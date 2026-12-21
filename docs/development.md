@@ -1,6 +1,11 @@
+---
+title: Development
+nav_order: 6
+---
+
 # Development
 
-[← Back to the README](../README.md)
+[← Home](index.md)
 
 ## Layout
 

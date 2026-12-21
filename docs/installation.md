@@ -1,6 +1,11 @@
+---
+title: Installation
+nav_order: 2
+---
+
 # Installation on Venus OS
 
-[← Back to the README](../README.md)
+[← Home](index.md)
 
 There are two ways. The **SetupHelper package** is recommended: SetupHelper (kwindrem) reinstalls it automatically after every Venus OS update. SetupHelper must be installed first for this.
 

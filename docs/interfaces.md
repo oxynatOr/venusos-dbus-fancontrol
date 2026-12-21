@@ -1,6 +1,11 @@
+---
+title: Status for other programs
+nav_order: 5
+---
+
 # Status for other programs
 
-[← Back to the README](../README.md)
+[← Home](index.md)
 
 `/run/ventus/status.json`, rewritten on every cycle (shortened):
 
