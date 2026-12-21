@@ -26,7 +26,7 @@ packageLogFile="/var/log/Ventus/current"
 if ! [ -f "/data/SetupHelper/HelperResources/IncludeHelpers" ]; then
 	echo "Ventus: SetupHelper (kwindrem) is not installed - nothing was changed."
 	echo "  Either install SetupHelper (see github.com/kwindrem/SetupHelper)"
-	echo "  or install the single files with install.sh without SetupHelper (README, way B)"
+	echo "  or install the single files with install.sh without SetupHelper (docs/installation.md, way B)"
 	exit 1
 fi
 source "/data/SetupHelper/HelperResources/IncludeHelpers"
