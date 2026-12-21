@@ -30,7 +30,7 @@
 
 ## Quick start
 
-1. **Wire** the fan: PWM → GPIO18 (pin 12), tacho → GPIO17 (pin 11) with a 10 kΩ pull-up to **3.3 V**, see [Wiring](#wiring).
+1. **Wire** the fan: PWM → GPIO18 (pin 12), tacho → GPIO17 (pin 11) with a 1 kΩ pull-up to **3.3 V**, see [Wiring](#wiring).
 2. **Install** the package (SetupHelper must be installed first). Download `Ventus-v0.1.0.tar.gz` from the [Releases page](https://github.com/oxynatOr/venusos-dbus-fancontrol/releases), then:
    ```
    scp Ventus-v0.1.0.tar.gz root@<venus-ip>:/data/
@@ -62,9 +62,11 @@ The Venus OS kernel has no `pwm-fan` fan driver, but it does have the PWM driver
 | Black | GND | Pin 6 (GND) |
 | Yellow | +5 V | Pin 4 (5 V) |
 | **Blue** | PWM input | **Pin 12 = GPIO18**, direct, without a resistor |
-| **Green** | Tacho (open collector) | **Pin 11 = GPIO17**, with 10 kΩ to **3.3 V** (pin 1) |
+| **Green** | Tacho (open collector) | **Pin 11 = GPIO17**, with 1 kΩ to **3.3 V** (pin 1) |
 
 > ⚠️ **Never pull the tacho up to 5 V.** The GPIOs only tolerate 3.3 V.
+>
+> **Pull-up value:** the tacho output may sink at most 5 mA (Noctua specification), so the resistor must be at least 3.3 V / 5 mA = 660 Ω. 1 kΩ (about 3.3 mA) is the value used and measured here; other values are untested.
 >
 > ⚠️ Some guides say "PWM = green, tacho = blue". On the Noctua it is the other way round: **blue = PWM, green = tacho**. Please check at the cable.
 
