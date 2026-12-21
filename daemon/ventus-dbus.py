@@ -33,6 +33,7 @@ import configparser
 import importlib.util
 import json
 import logging
+import math
 import os
 import sys
 import time
@@ -205,14 +206,20 @@ class UiState(object):
         "show_settings": 0,       # settings cards in the Switches pane
     }
 
-    def __init__(self, path, custom_name_default):
+    def __init__(self, path, custom_name_default, mode_default="curve",
+                 percent_default=50.0):
         self.path = path
         self.data = json.loads(json.dumps(self.DEFAULTS))
         self.data["custom_name"] = custom_name_default
+        # until something is changed in the GUI the conf values apply
+        self.data["mode"] = mode_default
+        self.data["percent"] = percent_default
         saved = read_json(path)
         if isinstance(saved, dict):
             for k, v in saved.items():
                 if k not in self.data:
+                    continue
+                if isinstance(v, float) and not math.isfinite(v):
                     continue
                 d = self.DEFAULTS[k]
                 if d is None and (v is None or isinstance(v, int)) \
@@ -258,7 +265,16 @@ class FanDbusBridge(object):
             dc.read_dict(self.fand.DEFAULT_CONF)
             self.base = self.fand.read_base_settings(dc["control"])
         self.base_boost_minutes = max(1, min(120, c.getint("boost_minutes")))
-        self.ui = UiState(d.get("state_file"), d.get("custom_name"))
+        conf_mode = c.get("mode").strip().lower()
+        conf_mode = self.fand.MODE_ALIASES.get(conf_mode, conf_mode)
+        try:
+            conf_percent = self.fand.clamp_percent(c.getfloat("fixed_percent"))
+        except ValueError:
+            conf_percent = 50.0
+        self.stale_s = max(STALE_S, 4.0 * max(1.0, c.getfloat("interval_s")))
+        self.ui = UiState(d.get("state_file"), d.get("custom_name"),
+                          conf_mode if conf_mode in MODES else "curve",
+                          conf_percent)
         self._drop_invalid_settings()
         self.last_status_time = None
         self.status = {}
@@ -640,6 +656,14 @@ class FanDbusBridge(object):
 
     # -- Update the display ------------------------------------------------
     def update(self):
+        # an exception must not stop the GLib timer for good
+        try:
+            return self._update()
+        except Exception:
+            log.exception("Display update failed")
+            return True
+
+    def _update(self):
         now = time.time()
         ui = self.ui
         # Boost expired: reset the switch
@@ -649,7 +673,9 @@ class FanDbusBridge(object):
             self.write_control()
             log.info("Boost ended")
         s = read_json(self.status_path)
-        if isinstance(s, dict) and now - s.get("time", 0) < STALE_S:
+        st = s.get("time") if isinstance(s, dict) else None
+        if isinstance(st, (int, float)) and not isinstance(st, bool) \
+                and abs(now - st) < self.stale_s:
             self.status = s
             fresh = True
         else:

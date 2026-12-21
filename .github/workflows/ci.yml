@@ -58,11 +58,12 @@ jobs:
           docker build -t ventus-dtc tools/
           docker run --rm -v "$PWD":/src:ro -v "$PWD/out":/out -v "$PWD/cache":/cache \
             ventus-dtc sh /src/tools/build-and-test.sh
-      - name: Build the SetupHelper package
+      - name: Build the SetupHelper package and the manual-installation archive
         run: |
           mkdir -p dist
           cp out/ventus-pwm.dtbo dist/
           sh tools/build-package.sh
+          sh tools/build-manual.sh
       - uses: actions/upload-artifact@v4
         with:
           name: ventus-package

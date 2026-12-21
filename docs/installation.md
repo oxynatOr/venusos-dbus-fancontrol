@@ -11,15 +11,15 @@ There are two ways. The **SetupHelper package** is recommended: SetupHelper (kwi
 
 ## A. SetupHelper package `Ventus` (recommended)
 
-1. Copy the archive to the Pi and unpack it into `/data`:
+1. Download `Ventus-v0.1.0.tar.gz` from the [Releases page](https://github.com/oxynatOr/venusos-dbus-fancontrol/releases) (or build it yourself, see [Development](development.md)), copy it to the Pi and unpack it into `/data`:
    ```
-   scp dist/Ventus-v0.1.0.tar.gz root@<venus-ip>:/data/
+   scp Ventus-v0.1.0.tar.gz root@<venus-ip>:/data/
    ssh root@<venus-ip> "tar -xzf /data/Ventus-v0.1.0.tar.gz -C /data && rm /data/Ventus-v0.1.0.tar.gz"
    ```
-   Please use the archive and do not copy the folder `dist/Ventus` on its own: only this way the execute permissions are kept.
+   Please use the archive and do not copy the unpacked folder around on its own: only the archive keeps the execute permissions.
 2. Install, in one of two ways:
    - in Venus OS: *Settings → PackageManager → Active packages → Ventus → Install*. PackageManager finds the package in `/data` by itself. This can take a minute or two.
-   - on the console: `/data/Ventus/setup`, then choose `i`. At the end the script asks about the reboot.
+   - on the console, in an interactive session (`ssh -t root@<venus-ip>`): `/data/Ventus/setup`, then choose `i`. At the end the script asks about the reboot. The prompt needs a terminal; a plain `ssh host command` without `-t` does not work.
 3. Check after the reboot:
    ```
    sh /data/Ventus/check.sh
@@ -42,7 +42,7 @@ Settings are in `/data/setupOptions/Ventus/`. They are kept across updates and u
 | `ventus.conf.default` | template of the current package version |
 | `ui-state.json` | values chosen in Venus OS |
 
-Control: `svc -d|-u|-h /service/Ventus`, display `/service/VentusDbus`. After a change to the conf restart both: `svc -t /service/Ventus /service/VentusDbus`.
+Control: `svc -d|-u|-h /service/Ventus`, display `/service/VentusDbus`. After a change to the conf restart both: `svc -t /service/Ventus /service/VentusDbus` (`svc -h` reloads only the control service; the display reads the conf only at start).
 Log: `tail -f /var/log/Ventus/current | tai64nlocal` and `/var/log/VentusDbus/current`.
 Remove: *Uninstall* in PackageManager or `/data/Ventus/setup uninstall`, then reboot.
 
@@ -50,9 +50,11 @@ Remove: *Uninstall* in PackageManager or `/data/Ventus/setup uninstall`, then re
 
 ## B. Manually with `install.sh` (without SetupHelper)
 
-1. Copy the single files from `dist/` to the Pi (everything except `Ventus*`), e.g. to `~/fan-pwm`, then:
+1. Download `Ventus-manual-v0.1.0.tar.gz` from the [Releases page](https://github.com/oxynatOr/venusos-dbus-fancontrol/releases) (or build it with `sh tools/build-manual.sh`), copy it to the Pi, unpack it and run the installer:
    ```
-   cd ~/fan-pwm && sh check.sh && sh install.sh && reboot
+   scp Ventus-manual-v0.1.0.tar.gz root@<venus-ip>:~/
+   ssh root@<venus-ip> "tar -xzf Ventus-manual-v0.1.0.tar.gz"
+   ssh root@<venus-ip> "cd ventus-manual && sh check.sh && sh install.sh && reboot"
    ```
    `install.sh` does the same as the package, just without SetupHelper:
    - copies everything to `/data/ventus`; an existing `ventus.conf` is kept

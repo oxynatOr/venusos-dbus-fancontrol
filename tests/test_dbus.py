@@ -4,7 +4,7 @@ End-to-end test: real D-Bus (session bus), ventus-fand with a simulated sysfs
 and ventus-dbus run as separate processes. The test replays the Venus OS
 GUI (GetValue/SetValue via com.victronenergy.BusItem).
 
-Run in the fan-dbus-test container:  python3 -m unittest -v test_dbus
+Run in the ventus-dbus-test container:  python3 -m unittest -v test_dbus
 """
 import json
 import os
@@ -349,6 +349,17 @@ class DbusEndToEnd(unittest.TestCase):
         self.assertEqual(self.get("/Fan/Ok"), 0)
         self.start("fand", "ventus-fand.py")
         wait_until(lambda: self.get(FAN + "/Status") == 0x09)
+
+    def test_gui_state_defaults_come_from_the_conf(self):
+        code = ("import importlib.util, sys;"
+                "s = importlib.util.spec_from_file_location('d', sys.argv[1]);"
+                "m = importlib.util.module_from_spec(s); s.loader.exec_module(m);"
+                "u = m.UiState('/nonexistent/ui-state.json', 'Fan', 'pid', 30.0);"
+                "print(u['mode'], u['percent'])")
+        out = subprocess.check_output(
+            [sys.executable, "-c", code, os.path.join(DAEMON, "ventus-dbus.py")],
+            env=self.env, universal_newlines=True).split()
+        self.assertEqual(out, ["pid", "30.0"])
 
 
 if __name__ == "__main__":

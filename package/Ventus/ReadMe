@@ -27,7 +27,8 @@ Settings (kept across updates and uninstall)
 After changing the conf:  svc -t /service/Ventus /service/VentusDbus
 
 Installation
-  Copy the folder Ventus to /data/Ventus. PackageManager finds the package
+  Unpack the archive Ventus-<version>.tar.gz into /data (this creates
+  /data/Ventus and keeps the execute permissions). PackageManager finds the package
   by itself (Settings > PackageManager > Active packages); install it there.
   Or on the console:  /data/Ventus/setup  (i = install)
   A reboot is needed after the first installation.

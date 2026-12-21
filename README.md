@@ -31,12 +31,13 @@
 ## Quick start
 
 1. **Wire** the fan: PWM → GPIO18 (pin 12), tacho → GPIO17 (pin 11) with a 10 kΩ pull-up to **3.3 V**, see [Wiring](#wiring).
-2. **Install** the package (SetupHelper must be installed first):
+2. **Install** the package (SetupHelper must be installed first). Download `Ventus-v0.1.0.tar.gz` from the [Releases page](https://github.com/oxynatOr/venusos-dbus-fancontrol/releases), then:
    ```
    scp Ventus-v0.1.0.tar.gz root@<venus-ip>:/data/
-   ssh root@<venus-ip> "tar -xzf /data/Ventus-v0.1.0.tar.gz -C /data && rm /data/Ventus-v0.1.0.tar.gz && /data/Ventus/setup"
+   ssh root@<venus-ip> "tar -xzf /data/Ventus-v0.1.0.tar.gz -C /data && rm /data/Ventus-v0.1.0.tar.gz"
+   ssh -t root@<venus-ip> /data/Ventus/setup
    ```
-   Choose `i`, then reboot. No SetupHelper? See [Manual installation](docs/installation.md#b-manually-with-installsh-without-setuphelper).
+   Choose `i`, then reboot (or install it in *Settings → PackageManager*). No SetupHelper? See [Manual installation](docs/installation.md#b-manually-with-installsh-without-setuphelper).
 3. **Check:** `sh /data/Ventus/check.sh`, then open the **Fan** card in the Venus OS Switch pane.
 
 > **Status:** version 0.1.0, tested on a Raspberry Pi 4 with Venus OS (kernel 5.10) and in containers. The gui-v2 plugin has not been viewed on a device yet. Use at your own risk; the MIT license applies.

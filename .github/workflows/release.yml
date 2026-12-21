@@ -23,8 +23,10 @@ jobs:
           docker run --rm -v "$PWD":/src:ro -v "$PWD/out":/out -v "$PWD/cache":/cache \
             ventus-dtc sh /src/tools/build-and-test.sh
           cp out/ventus-pwm.dtbo dist/
-      - name: Build the package
-        run: sh tools/build-package.sh
+      - name: Build the package and the manual-installation archive
+        run: |
+          sh tools/build-package.sh
+          sh tools/build-manual.sh
       - name: Build the gui-v2 plugin
         run: |
           docker build -t ventus-guiplugin -f tools/Dockerfile.guiplugin tools/
@@ -39,5 +41,6 @@ jobs:
         run: |
           gh release create "${GITHUB_REF_NAME}" --generate-notes \
             "dist/Ventus-${GITHUB_REF_NAME}.tar.gz" \
+            "dist/Ventus-manual-${GITHUB_REF_NAME}.tar.gz" \
             "dist/ventus-pwm.dtbo" \
             "plugin-out/Ventus.FanControl.json"

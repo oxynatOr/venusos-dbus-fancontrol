@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs in the container fan-dtc. /src = project (read-only), /out = result, /cache = Pi DTB.
+# Runs in the container ventus-dtc. /src = project (read-only), /out = result, /cache = Pi DTB.
 # Compiles both overlays and applies them to the real Pi 4 base DTB.
 set -eu
 

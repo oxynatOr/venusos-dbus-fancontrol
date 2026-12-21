@@ -138,7 +138,15 @@ insert_block() {
 		rm -f "$tmp"
 		return 1
 	fi
-	cat "$tmp" > "$MAIN" && rm -f "$tmp"
+	replace_main "$tmp"
+}
+
+# Replace PageMain.qml atomically (rename on the same filesystem), keeping
+# its permissions. A power loss then never leaves a truncated file.
+replace_main() {
+	local tmp="$1" mode
+	mode="$(stat -c %a "$MAIN" 2>/dev/null)"
+	chmod "${mode:-644}" "$tmp" && mv "$tmp" "$MAIN"
 }
 
 remove_block() {
@@ -149,7 +157,7 @@ remove_block() {
 		skip && index($0, e) { skip = 0; eat = 1; next }
 		skip { next }
 		eat && /^[ \t]*$/ { eat = 0; next }
-		{ eat = 0; print }' "$MAIN" > "$tmp" && cat "$tmp" > "$MAIN" && rm -f "$tmp"
+		{ eat = 0; print }' "$MAIN" > "$tmp" && replace_main "$tmp"
 }
 
 unhook() {

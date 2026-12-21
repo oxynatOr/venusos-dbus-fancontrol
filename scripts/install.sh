@@ -74,7 +74,7 @@ rm -f "$BOOT/overlays/ventus-fan.dtbo"
 
 TMP="$CFG.tmp-ventus"
 # comment out an old pwm overlay, remove own old entries
-sed -e 's/^\([[:space:]]*dtoverlay=pwm\(,.*\)\{0,1\}\)$/# (ventus) \1/' \
+sed -e 's/^\([[:space:]]*dtoverlay=pwm\(-2chan\)\{0,1\}\(,.*\)\{0,1\}\)$/# (ventus) \1/' \
     -e '/^[[:space:]]*dtoverlay=ventus/d' \
     -e '/^[[:space:]]*dtoverlay=ventus-pwm/d' \
     -e '/^# ventus: fan/d' \
@@ -100,7 +100,8 @@ sed -i "/$MARK/d" "$RCLOCAL"
 echo "ln -sfn $DEST/service /service/ventus $MARK" >> "$RCLOCAL"
 echo "ln -sfn $DEST/service-dbus /service/ventus-dbus $MARK" >> "$RCLOCAL"
 if [ -f "$DEST/gui-v1/gui-v1.sh" ]; then
-	echo "sh $DEST/gui-v1/gui-v1.sh install >/dev/null 2>&1 $MARK" >> "$RCLOCAL"
+	# in the background: waiting for the GUI must not delay the rest of rc.local
+	echo "sh $DEST/gui-v1/gui-v1.sh install >/dev/null 2>&1 & $MARK" >> "$RCLOCAL"
 fi
 chmod 755 "$RCLOCAL"
 grep -n "$MARK" "$RCLOCAL" | sed 's/^/   /'

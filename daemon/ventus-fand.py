@@ -32,6 +32,7 @@ import argparse
 import configparser
 import json
 import logging
+import math
 import os
 import select
 import signal
@@ -200,7 +201,9 @@ class Pid:
             start = min(hi, max(lo, start))
             i_term = start - p_term - d_term
             if not lo <= i_term <= hi:
-                # output sits at the limit anyway: do not inflate I
+                # start - P - D is out of range: I is limited to the range,
+                # so the first output follows P and may step away from start
+                # (towards more cooling when hot, less when cool)
                 i_term = start
         else:
             i_term = self.i_term + ki * err * dt
@@ -252,6 +255,9 @@ def validate_settings(raw, base):
         try:
             if key == "curve":
                 pts = [(float(t), float(p)) for t, p in value]
+                if any(not (math.isfinite(t) and math.isfinite(p))
+                       for t, p in pts):
+                    raise ValueError("not a finite number")
                 if not pts or any(not 0 <= p <= 100 for _, p in pts):
                     raise ValueError("percent outside 0..100")
                 if any(t1 <= t0 for (t0, _), (t1, _) in zip(pts, pts[1:])):
@@ -265,13 +271,15 @@ def validate_settings(raw, base):
                 if isinstance(value, bool):
                     raise ValueError("not a number")
                 lo, hi = TUNABLE_RANGES[key]
+                if isinstance(value, float) and not math.isfinite(value):
+                    raise ValueError("not a finite number")
                 v = int(value) if isinstance(lo, int) else float(value)
                 if not lo <= v <= hi:
                     raise ValueError("outside %s..%s" % (lo, hi))
                 out[key] = v
             else:
                 raise ValueError("unknown")
-        except (TypeError, ValueError) as e:
+        except (TypeError, ValueError, OverflowError) as e:
             errors.append("%s: %s" % (key, e))
     if out["pid_min_percent"] > out["pid_max_percent"]:
         errors.append("pid_min_percent > pid_max_percent")
@@ -281,6 +289,12 @@ def validate_settings(raw, base):
 
 
 MODE_ALIASES = {"auto": "curve", "manual": "fixed", "static": "fixed"}
+
+
+def clamp_percent(value):
+    if not math.isfinite(value):
+        raise ValueError("percent is not a finite number")
+    return min(100.0, max(0.0, value))
 
 
 def read_base_settings(c):
@@ -419,16 +433,34 @@ class FanDaemon:
         self.pid = Pid()
         self.last_reason = None
         self._settings_errors = None
-        self.load_config()
+        try:
+            self.load_config()
+        except (ValueError, configparser.Error) as e:
+            # a broken conf must not keep the fan from being controlled
+            log.error("Configuration invalid (%s), using defaults", e)
+            self.load_config(defaults_only=True)
 
     # -- Configuration -----------------------------------------------------
-    def load_config(self):
+    def load_config(self, defaults_only=False):
         cp = configparser.ConfigParser()
         cp.read_dict(DEFAULT_CONF)
         if self.conf_path:
-            if not cp.read(self.conf_path, encoding="utf-8"):
-                log.warning("Configuration %s not readable, using defaults",
-                            self.conf_path)
+            try:
+                if not cp.read(self.conf_path, encoding="utf-8"):
+                    log.warning("Configuration %s not readable, using defaults",
+                                self.conf_path)
+            except configparser.Error:
+                if not defaults_only:
+                    raise
+                cp = configparser.ConfigParser()    # unreadable: all defaults
+                cp.read_dict(DEFAULT_CONF)
+        if defaults_only:
+            # fallback after an invalid conf: default control/pwm/tach values,
+            # the [paths] and [dbus] entries of the conf are kept
+            for sec in ("control", "pwm", "tach"):
+                cp.remove_section(sec)
+            cp.read_dict({sec: DEFAULT_CONF[sec]
+                          for sec in ("control", "pwm", "tach")})
         # read and validate everything first, then apply it in one go
         c = cp["control"]
         t = cp["tach"]
@@ -437,13 +469,13 @@ class FanDaemon:
         checked = read_base_settings(c)
         new = {
             "mode": mode,
-            "fixed_percent": c.getfloat("fixed_percent"),
+            "fixed_percent": clamp_percent(c.getfloat("fixed_percent")),
             "base_settings": checked,
             "curve": checked["curve"],
             "hyst": Hysteresis(checked["hysteresis_c"]),
             "interval": max(1.0, c.getfloat("interval_s")),
-            "fail_percent": c.getfloat("fail_percent"),
-            "exit_percent": c.getfloat("exit_percent"),
+            "fail_percent": clamp_percent(c.getfloat("fail_percent")),
+            "exit_percent": clamp_percent(c.getfloat("exit_percent")),
             "stall_check": c.getboolean("stall_check"),
             "pwm_conf": (cp["pwm"].getint("chip"), cp["pwm"].getint("channel"),
                          cp["pwm"].getfloat("frequency_hz")),
@@ -454,6 +486,8 @@ class FanDaemon:
             "status_path": cp["paths"].get("status"),
             "control_path": cp["paths"].get("control"),
         }
+        if not new["pwm_conf"][2] > 0:
+            raise ValueError("frequency_hz must be greater than 0")
         if new["mode"] not in ("curve", "pid", "fixed"):
             log.warning("Unknown mode '%s', using curve", new["mode"])
             new["mode"] = "curve"
@@ -520,8 +554,7 @@ class FanDaemon:
         quiet = s["quiet_enabled"] and in_quiet_window(
             hour, s["quiet_start_h"], s["quiet_end_h"])
 
-        if mode != "pid":
-            self.pid.reset()
+        pid_ran = False
         if temp is None:
             percent, reason = self.fail_percent, "fail"
         else:
@@ -538,8 +571,10 @@ class FanDaemon:
                     s["pid_kd"], s["pid_min_percent"], s["pid_max_percent"],
                     self.pwm.percent)
                 reason = "pid"
+                pid_ran = True
             else:
                 percent, reason = curve_percent(s["curve"], eff), "curve"
+            # (PID state is dropped below when it did not run this pass)
             # Quiet: limits curve and PID, not Static and Boost
             if quiet and reason in ("curve", "pid") \
                     and percent > s["quiet_max_percent"]:
@@ -551,12 +586,19 @@ class FanDaemon:
                                 temp, s["emergency_c"])
                 percent, reason = 100.0, "emergency"
 
-        percent = round(percent, 1)
+        if not pid_ran:
+            # fail, off, boost, curve, fixed: a stale PID timestamp would
+            # give the integral a huge dt later
+            self.pid.reset()
+        percent = round(min(100.0, max(0.0, percent)), 1)
         if percent != self.pwm.percent or reason != self.last_reason:
             log.info("CPU %s C -> %.1f %% (%s, %s)", "?" if temp is None else
                      "%.1f" % temp, percent, reason, source)
         self.last_reason = reason
-        self.pwm.set_percent(percent)
+        try:
+            self.pwm.set_percent(percent)
+        except OSError as e:
+            log.error("PWM not writable: %s", e)
 
         rpm = None
         fan_ok = None
@@ -611,6 +653,7 @@ class FanDaemon:
         {"mode": "curve"|"pid"|"fixed", "percent": 0..100, "on": true|false,
          "boost_until": Unix time or 0, "settings": {...overrides}}
         The aliases "auto"/"manual" for mode are still understood."""
+        self._ctrl_mtime = self.control_mtime()
         if not self.control_path or not os.path.exists(self.control_path):
             self._control_error = None
             return None
@@ -622,17 +665,20 @@ class FanDaemon:
             if mode not in ("curve", "pid", "fixed"):
                 raise ValueError("mode %r" % mode)
             percent = float(c.get("percent", self.fixed_percent))
-            if not 0 <= percent <= 100:
+            if not math.isfinite(percent) or not 0 <= percent <= 100:
                 raise ValueError("percent %r" % percent)
             on = c.get("on", True)
             if not isinstance(on, bool):
                 raise ValueError("on %r" % on)
             boost_until = float(c.get("boost_until", 0) or 0)
+            if not math.isfinite(boost_until):
+                raise ValueError("boost_until %r" % boost_until)
             self._control_error = None
             return {"mode": mode, "percent": percent, "on": on,
                     "boost_until": boost_until,
                     "settings": c.get("settings", {})}
-        except (OSError, ValueError, TypeError, AttributeError) as e:
+        except (OSError, ValueError, TypeError, AttributeError,
+                OverflowError) as e:
             if getattr(self, "_control_error", None) != str(e):
                 log.warning("Control file %s invalid (%s), using conf",
                             self.control_path, e)
@@ -655,7 +701,11 @@ class FanDaemon:
     def sleep(self, seconds):
         """Wait; wake up early when the GUI changes something."""
         end = time.monotonic() + seconds
-        mtime = self.control_mtime() if self.control_path else None
+        # compare with the mtime from the last read_control(), so that a
+        # change during the tach measurement is not missed
+        mtime = getattr(self, "_ctrl_mtime", None)
+        if mtime is None and self.control_path:
+            mtime = self.control_mtime()
         while self.running and not self.reload_requested:
             remaining = end - time.monotonic()
             if remaining <= 0:

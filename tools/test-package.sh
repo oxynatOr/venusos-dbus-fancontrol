@@ -1,11 +1,16 @@
 #!/bin/bash
 # test-package.sh - tests the SetupHelper package Ventus in a simulated
-# Venus OS environment (container fan-pkg-test, as root). Expects:
+# Venus OS environment (container ventus-pkg-test, as root). Expects:
 #   /opt/SetupHelper          kwindrem/SetupHelper
-#   /pkg/Ventus-*.tar.gz      built package (read-only)
+#   /pkg/Ventus-v*.tar.gz      built package (read-only)
 # Cases: fresh install, reinstall, Venus OS update, uninstall,
 #        takeover of a manual installation.
 set -u
+# this script deletes /data, /u-boot, /service ... : only inside the test container
+if [ ! -f /.dockerenv ] && [ ! -f /run/.containerenv ]; then
+	echo "This script must run in the test container (see docs/development.md)"
+	exit 1
+fi
 FAILS=0
 pass() { echo "  ok   $*"; }
 fail() { echo "  FAIL $*"; FAILS=$((FAILS+1)); }
@@ -29,7 +34,7 @@ fresh_venus() {
 	for p in /data/SetupHelper/patch /data/SetupHelper/patchBookworm; do
 		[ -e "$p" ] && printf '#!/bin/sh\nexec /usr/bin/patch "$@"\n' > "$p" && chmod 755 "$p"
 	done
-	tar -xzf /pkg/Ventus-*.tar.gz -C /data
+	tar -xzf /pkg/Ventus-v*.tar.gz -C /data
 	cat > "$CFG" <<-'EOF'
 	# Venus OS config.txt (test)
 	[pi4]
@@ -52,7 +57,7 @@ run_setup() {   # $@ = arguments, sets RC
 
 count() { grep -c "$1" "$2" 2>/dev/null || true; }
 
-echo "SetupHelper $(cat /opt/SetupHelper/version), package $(cat /data/Ventus/version 2>/dev/null || tar -xzOf /pkg/Ventus-*.tar.gz Ventus/version)"
+echo "SetupHelper $(cat /opt/SetupHelper/version), package $(cat /data/Ventus/version 2>/dev/null || tar -xzOf /pkg/Ventus-v*.tar.gz Ventus/version)"
 
 echo
 echo "== 1. Fresh installation"

@@ -322,6 +322,51 @@ class DaemonWithFakeSysfs(unittest.TestCase):
         d.step()
         self.assertEqual(self.status_json()["mode"], "curve")
 
+    # -- Robustness --------------------------------------------------
+    def test_nonfinite_control_values_are_ignored(self):
+        d = self.m.FanDaemon(self.conf)
+        d.setup_hardware()
+        self.fs.set_temp(45000)
+        for raw in ('{"mode": "curve", "percent": 50, "on": true, "boost_until": Infinity}',
+                    '{"mode": "fixed", "percent": NaN, "on": true}',
+                    '{"mode": "curve", "percent": 50, "on": true, '
+                    '"settings": {"quiet_start_h": Infinity, "pid_kp": NaN}}'):
+            mkfile(self.control, raw)
+            d.step()                                   # must not raise
+            self.assertEqual(self.status_json()["mode"], "curve")
+
+    def test_pid_state_is_dropped_when_pid_does_not_run(self):
+        d = self.m.FanDaemon(self.conf)
+        d.setup_hardware()
+        self.fs.set_temp(52000)
+        self.ctrl(mode="pid", settings={"pid_target_c": 50})
+        d.step(now=0)
+        self.assertIsNotNone(d.pid.i_term)
+        self.ctrl(mode="pid", boost_until=900, settings={"pid_target_c": 50})
+        d.step(now=5)
+        self.assertEqual(self.status_json()["mode"], "boost")
+        self.assertIsNone(d.pid.i_term)                # no huge dt afterwards
+
+    def test_invalid_conf_at_start_uses_defaults(self):
+        mkfile(self.conf, "\n".join([
+            "[tach]", "enabled = no",
+            "[control]", "pid_min_percent = 80", "pid_max_percent = 30",
+            "[paths]", "status = " + self.status, "control = " + self.control,
+        ]))
+        d = self.m.FanDaemon(self.conf)                # must not raise
+        d.setup_hardware()
+        d.step()
+        self.assertEqual(self.status_json()["mode"], "curve")
+
+    def test_pwm_write_error_does_not_stop_the_daemon(self):
+        d = self.m.FanDaemon(self.conf)
+        d.setup_hardware()
+
+        def broken(percent):
+            raise OSError("no space")
+        d.pwm.set_percent = broken
+        d.step()                                       # must not raise
+
 
 class NewPureFunctions(unittest.TestCase):
     @classmethod
@@ -345,6 +390,12 @@ class NewPureFunctions(unittest.TestCase):
         p2.update(50, 0, 50, 0, 0, 10, 0, 100, 50)
         out = p2.update(51, 1, 50, 0, 0, 10, 0, 100, None)
         self.assertAlmostEqual(out, 60)             # D: 10 * 1 K/s
+
+    def test_pid_start_out_of_range_follows_p(self):
+        # start 20 %, error +10 K, kp 5: I is limited, the first output follows P
+        p = self.m.Pid()
+        out = p.update(60, 0, 50, 5, 0.1, 0, 20, 100, 20)
+        self.assertAlmostEqual(out, 70.0)
 
 
 if __name__ == "__main__":

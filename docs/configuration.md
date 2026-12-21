@@ -15,7 +15,9 @@ Base values are in `ventus.conf` (package: `/data/setupOptions/Ventus/`, manual:
 | `pid` | PID controller holds `pid_target_c`; bumpless start from the current value, anti-windup | `pid_target_c`, `pid_kp`, `pid_ki`, `pid_kd`, `pid_min_percent`, `pid_max_percent` |
 | `fixed` (Static) | fixed value | `fixed_percent` |
 
-On top of these, in this order: **emergency** from `emergency_c` (100 %), **off** (0 %), **boost** (100 % for `boost_minutes`), **quiet hours** (`quiet_enabled`, `quiet_start_h`–`quiet_end_h`, at most `quiet_max_percent`, only for Curve and PID).
+On top of these: **off** (0 %) and **boost** (100 % for `boost_minutes`) override the mode. **Quiet hours** (`quiet_enabled`, `quiet_start_h`–`quiet_end_h`, at most `quiet_max_percent`) cap Curve and PID only, not Static and Boost. **Emergency** from `emergency_c` is applied last and overrides everything: 100 %.
+
+The mode and static value from `ventus.conf` apply until something is changed in the Venus OS GUI; after that the GUI values (stored in `ui-state.json`) win.
 
 Default curve:
 
@@ -29,4 +31,4 @@ Default curve:
 - **If the service is stopped or crashes**, the PWM stays on. On a regular stop the service sets the fan to `exit_percent` (default 100 %).
 - If the tacho shows 0 rpm in 3 measurements in a row, a warning is written to the log.
 
-Apply changes to the conf without a reboot: `svc -h /service/Ventus` (package) or `svc -h /service/ventus` (manual). Afterwards restart the display as well (`svc -t …Dbus`) so that it shows the new base values.
+Apply changes to the conf without a reboot: restart both services, `svc -t /service/Ventus /service/VentusDbus` (package) or `svc -t /service/ventus /service/ventus-dbus` (manual). A plain `svc -h` reloads only the control service, not the display, and does not apply changes to `[pwm]`, `[tach]` and `[paths]`; those need a restart.

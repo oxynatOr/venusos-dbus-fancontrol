@@ -71,7 +71,7 @@ echo "Boot configuration (/u-boot/config.txt):"
 CFG=/u-boot/config.txt
 if [ -f "$CFG" ]; then
 	grep -nE '^[[:space:]]*#?[[:space:]]*(\(ventus\) )?dtoverlay=(pwm|pwm-2chan|ventus-fan|ventus-pwm|gpio-fan)' "$CFG" | sed 's/^/    /'
-	grep -qE '^[[:space:]]*dtoverlay=pwm(,|$)' "$CFG" \
+	grep -qE '^[[:space:]]*dtoverlay=pwm(-2chan)?(,|$)' "$CFG" \
 		&& warn "old 'dtoverlay=pwm' active, the installation comments it out"
 	grep -qE '^[[:space:]]*dtoverlay=ventus-fan' "$CFG" \
 		&& warn "'dtoverlay=ventus-fan' (needs pwm-fan) present, the installation removes it"

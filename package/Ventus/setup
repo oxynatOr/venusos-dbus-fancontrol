@@ -55,6 +55,8 @@ bootWritable ()
 	return 1
 }
 
+# /u-boot is switched back to read-only on exit, i.e. after endScript has
+# copied the overlay (FileSets)
 bootRestore ()
 {
 	sync
@@ -68,7 +70,12 @@ bootRestore ()
 # $1 = input, $2 = output
 configWithoutVentus ()
 {
-	sed -e "/^$beginMark/,/^$endMark/d" \
+	local blockExpr="/^$beginMark/d"
+	# delete the whole block only if it is closed, otherwise only the first line
+	if grep -q "^$endMark" "$1" ; then
+		blockExpr="/^$beginMark/,/^$endMark/d"
+	fi
+	sed -e "$blockExpr" \
 		-e '/^[[:space:]]*dtoverlay=ventus-pwm/d' \
 		-e '/^[[:space:]]*dtoverlay=ventus/d' \
 		-e '/^# ventus: fan/d' \
@@ -82,7 +89,8 @@ replaceConfig ()
 		rm -f "$1"
 		return 1
 	fi
-	cp "$configFile" "$configFile.bak-Ventus"
+	# the first backup is the file as it was before Ventus: keep it
+	[ -f "$configFile.bak-Ventus" ] || cp "$configFile" "$configFile.bak-Ventus"
 	mv "$1" "$configFile"
 	filesUpdated=true
 	rebootNeeded=true
@@ -166,7 +174,7 @@ if [ $scriptAction == 'INSTALL' ] ; then
 		tmpConfig="$configFile.tmp-Ventus"
 		configWithoutVentus "$configFile" "$tmpConfig"
 		# an old pwm overlay (e.g. from another fan service) also claims GPIO18: comment it out
-		sed -i -e 's/^\([[:space:]]*dtoverlay=pwm\(,.*\)\{0,1\}\)$/# (ventus) \1/' "$tmpConfig"
+		sed -i -e 's/^\([[:space:]]*dtoverlay=pwm\(-2chan\)\{0,1\}\(,.*\)\{0,1\}\)$/# (ventus) \1/' "$tmpConfig"
 		{
 			[ -n "$(tail -c1 "$tmpConfig")" ] && echo
 			echo "$beginMark - fan NF-A4x10 (GPIO18 PWM, GPIO17 tacho)"
@@ -182,7 +190,11 @@ if [ $scriptAction == 'INSTALL' ] ; then
 			rm -f "$tmpConfig"
 			setInstallFailed $EXIT_ERROR "config.txt could not be prepared"
 		fi
-		bootRestore
+		# new overlay file with an unchanged config.txt still needs a reboot
+		if ! cmp -s "$scriptDir/FileSets/VersionIndependent/ventus-pwm.dtbo" \
+				"$bootDir/overlays/ventus-pwm.dtbo" 2> /dev/null ; then
+			rebootNeeded=true
+		fi
 	fi
 fi
 
@@ -196,7 +208,7 @@ guiV1 ()
 	[ -n "$out" ] && while read -r line ; do logMessage "$line" ; done <<< "$out"
 	return $rc
 }
-if [ $scriptAction == 'INSTALL' ] && [ -f "$guiV1Script" ] ; then
+if [ $scriptAction == 'INSTALL' ] && [ -f "$guiV1Script" ] && ! $installFailed ; then
 	guiV1 install || logMessage "WARNING: gui-v1 page not hooked in, control keeps running anyway"
 fi
 
@@ -214,7 +226,6 @@ if [ $scriptAction == 'UNINSTALL' ] ; then
 			if replaceConfig "$tmpConfig" ; then
 				logMessage "dtoverlay=ventus-pwm removed from $configFile"
 			fi
-			bootRestore
 		else
 			logMessage "WARNING: $bootDir not writable, config.txt unchanged"
 		fi
@@ -223,5 +234,6 @@ if [ $scriptAction == 'UNINSTALL' ] ; then
 	logMessage "settings are kept in $setupOptionsDir"
 fi
 
-# end - endScript does not return
+# end - endScript does not return; /u-boot goes back to read-only afterwards
+trap bootRestore EXIT
 endScript 'INSTALL_FILES' 'INSTALL_SERVICES'
