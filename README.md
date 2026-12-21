@@ -26,7 +26,7 @@
 
 ## Contents
 
-[How it works](#how-it-works) · [Wiring](#wiring) · [Documentation](#documentation) · [License](#license)
+[How it works](#how-it-works) · [Wiring](#wiring) · [Documentation](#documentation) · [Credits](#credits) · [License](#license)
 
 ## Quick start
 
@@ -78,6 +78,20 @@ Measured on this Pi: 0 % → standstill, 20 % → about 700 rpm, 50 % → about 
 | [Installation](docs/installation.md) | SetupHelper package, manual installation, update and removal |
 | [Status for other programs](docs/interfaces.md) | D-Bus paths, `status.json` and `control.json` for Node-RED, MQTT, scripts |
 | [Development](docs/development.md) | repository layout, build and test setup (Docker), plugin compiler |
+
+## Credits
+
+Ventus stands on the shoulders of others:
+
+- **[Victron Energy](https://github.com/victronenergy)**: Venus OS, the D-Bus switch service model, [`velib_python`](https://github.com/victronenergy/velib_python) (used at runtime from the Venus OS image) and [gui-v2](https://github.com/victronenergy/gui-v2) with its plugin compiler.
+- **[kwindrem / SetupHelper](https://github.com/kwindrem/SetupHelper)**: the package mechanism that makes Ventus survive Venus OS updates.
+- **[Noctua](https://noctua.at/en/support/faqs/microcontroller-guide-pwm-setup-and-rpm-monitoring)**: the PWM and tacho behaviour of the NF-A4x10 follows Noctua's microcontroller guide.
+- **[Raspberry Pi](https://github.com/raspberrypi/firmware)**: the Pi 4 base device tree used to test the overlays, and the `pwm-bcm2835` driver.
+- **[DriftKingTW / Raspberry-Pi-PWM-Fan-Control](https://github.com/DriftKingTW/Raspberry-Pi-PWM-Fan-Control)**: helped with getting PWM fan control on the Raspberry Pi going.
+- Other open-source Raspberry Pi fan projects for inspiration, for example [PiFan](https://github.com/Nadahar/PiFan) and [raspberry-pi-pwm-fan-control](https://github.com/tedsluis/raspberry-pi-pwm-fan-control).
+- Written with the help of [Claude](https://claude.com/claude-code) (Anthropic), which is also credited as co-author in the commit history.
+
+*Ventus is an independent community project and is not affiliated with or endorsed by Victron Energy, Noctua or the Raspberry Pi Foundation. Victron, Venus OS, Noctua and Raspberry Pi are trademarks of their respective owners.*
 
 ## License
 
