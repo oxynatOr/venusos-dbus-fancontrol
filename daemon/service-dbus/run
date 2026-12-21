@@ -1,0 +1,4 @@
+#!/bin/sh
+# daemontools service: /service/ventus-dbus -> /data/ventus/service-dbus
+exec 2>&1
+exec /usr/bin/python3 -u /data/ventus/ventus-dbus.py -c /data/ventus/ventus.conf

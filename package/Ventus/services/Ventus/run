@@ -1,0 +1,4 @@
+#!/bin/sh
+# Control of the Ventus fan (SetupHelper package Ventus)
+exec 2>&1
+exec /usr/bin/python3 -u /data/Ventus/ventus-fand.py -c /data/setupOptions/Ventus/ventus.conf

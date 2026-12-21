@@ -1,0 +1,5 @@
+v0.1.0:
+	first version
+	control (ventus-fand) and Venus OS switch device (ventus-dbus), overlay ventus-pwm
+	modes Curve, PID target temperature, Static; boost, quiet hours, emergency mode
+	operation in Venus OS: switch pane (gui-v2), page "Fan" in the classic GUI (gui-v1), gui-v2 plugin (from Venus OS v3.90)

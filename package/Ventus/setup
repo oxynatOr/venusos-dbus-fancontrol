@@ -1,0 +1,227 @@
+#!/bin/bash
+# shellcheck disable=SC2034  # packageLogFile, filesUpdated, rebootNeeded are read by SetupHelper
+
+# Ventus - SetupHelper package for Venus OS on the Raspberry Pi 4
+#
+# Fan Noctua NF-A4x10 5V PWM: PWM on GPIO18 (pin 12), tacho on GPIO17 (pin 11)
+#
+# The package installs:
+#   /u-boot/overlays/ventus-pwm.dtbo   DT overlay (PWM0 on GPIO18, pull-up on GPIO17)
+#   /u-boot/config.txt                 block "#### Ventus begin ... end" with dtoverlay=ventus-pwm
+#   Service Ventus                     control (ventus-fand.py)
+#   Service VentusDbus                 display and control in Venus OS (com.victronenergy.switch.ventus)
+#
+# Settings live in /data/setupOptions/Ventus/ and are kept across updates
+# and uninstall:
+#   ventus.conf          configuration (created on the first install)
+#   ventus.conf.default  current template from the package (for comparing)
+#   ui-state.json        mode, static value and names chosen in Venus OS
+#
+# After a Venus OS update SetupHelper reinstalls the package automatically.
+# If the config.txt entry is missing then, it is set again and a reboot is requested.
+
+packageLogFile="/var/log/Ventus/current"
+
+#### include SetupHelper
+if ! [ -f "/data/SetupHelper/HelperResources/IncludeHelpers" ]; then
+	echo "Ventus: SetupHelper (kwindrem) is not installed - nothing was changed."
+	echo "  Either install SetupHelper (see github.com/kwindrem/SetupHelper)"
+	echo "  or install the single files with install.sh without SetupHelper (README, way B)"
+	exit 1
+fi
+source "/data/SetupHelper/HelperResources/IncludeHelpers"
+#### end SetupHelper
+
+configFile="/u-boot/config.txt"
+bootDir="/u-boot"
+beginMark="#### Ventus begin"
+endMark="#### Ventus end"
+confFile="$setupOptionsDir/ventus.conf"
+stateFile="$setupOptionsDir/ui-state.json"
+manualDir="/data/ventus"
+bootRemounted=false
+
+# make /u-boot writable (normally already rw on Venus OS)
+bootWritable ()
+{
+	if touch "$bootDir/.ventus-rwtest" 2> /dev/null ; then
+		rm -f "$bootDir/.ventus-rwtest"
+		return 0
+	fi
+	if mount -o remount,rw "$bootDir" 2> /dev/null ; then
+		bootRemounted=true
+		return 0
+	fi
+	return 1
+}
+
+bootRestore ()
+{
+	sync
+	if $bootRemounted ; then
+		mount -o remount,ro "$bootDir" 2> /dev/null
+		bootRemounted=false
+	fi
+}
+
+# config.txt without the Ventus block and without entries of the manual installation
+# $1 = input, $2 = output
+configWithoutVentus ()
+{
+	sed -e "/^$beginMark/,/^$endMark/d" \
+		-e '/^[[:space:]]*dtoverlay=ventus-pwm/d' \
+		-e '/^[[:space:]]*dtoverlay=ventus/d' \
+		-e '/^# ventus: fan/d' \
+		"$1" > "$2"
+}
+
+# writes $1 to config.txt if something changes (with a backup)
+replaceConfig ()
+{
+	if cmp -s "$1" "$configFile" ; then
+		rm -f "$1"
+		return 1
+	fi
+	cp "$configFile" "$configFile.bak-Ventus"
+	mv "$1" "$configFile"
+	filesUpdated=true
+	rebootNeeded=true
+	return 0
+}
+
+# Switch off leftovers of the manual installation (install.sh, /data/ventus)
+# so that two controllers do not work on the same PWM channel
+removeManualInstall ()
+{
+	local found=false
+	if [ -f /data/rc.local ] && grep -q '# ventus' /data/rc.local ; then
+		sed -i -e '/# ventus/d' /data/rc.local
+		found=true
+	fi
+	local s
+	for s in ventus-dbus ventus ; do
+		if [ -e "/service/$s" ]; then
+			svc -dx "/service/$s" "/service/$s/log" 2> /dev/null
+			sleep 1
+			rm -rf "/service/$s"
+			found=true
+		fi
+	done
+	if $found ; then
+		logMessage "manual installation (/data/ventus, rc.local) switched off"
+		# remove the manually copied overlay so that SetupHelper manages it cleanly
+		if ! [ -e "$bootDir/overlays/ventus-pwm.dtbo.orig" ] ; then
+			rm -f "$bootDir/overlays/ventus-pwm.dtbo"
+		fi
+		rm -f "$bootDir/overlays/ventus-fan.dtbo"
+	fi
+}
+
+# create the configuration or take it over from the manual installation
+installConfig ()
+{
+	cp "$scriptDir/ventus.conf" "$setupOptionsDir/ventus.conf.default"
+	if [ -f "$confFile" ]; then
+		return
+	fi
+	if [ -f "$manualDir/ventus.conf" ]; then
+		logMessage "configuration taken over from $manualDir"
+		sed -e "s#$manualDir/ui-state.json#$stateFile#" \
+			"$manualDir/ventus.conf" > "$confFile"
+		if [ -f "$manualDir/ui-state.json" ] && ! [ -f "$stateFile" ]; then
+			cp "$manualDir/ui-state.json" "$stateFile"
+		fi
+	else
+		logMessage "configuration created: $confFile"
+		cp "$scriptDir/ventus.conf" "$confFile"
+	fi
+}
+
+
+#### manual call: ask
+if [ $scriptAction == 'NONE' ] ; then
+	echo
+	echo "Ventus controls a Noctua NF-A4x10 5V PWM fan on the Raspberry Pi 4:"
+	echo "  PWM on GPIO18 (pin 12), tacho on GPIO17 (pin 11)"
+	echo "  Control by CPU temperature, display and control in Venus OS"
+	echo "  Settings: $confFile"
+	echo "  A reboot is needed after the first installation."
+	standardActionPrompt
+fi
+
+#### install
+if [ $scriptAction == 'INSTALL' ] ; then
+	logMessage "++ Installing Ventus"
+
+	if ! [ -f "$configFile" ]; then
+		setInstallFailed $EXIT_ERROR "$configFile not found"
+	elif ! bootWritable ; then
+		setInstallFailed $EXIT_ERROR "$bootDir is not writable"
+	fi
+
+	if ! $installFailed ; then
+		removeManualInstall
+		installConfig
+
+		tmpConfig="$configFile.tmp-Ventus"
+		configWithoutVentus "$configFile" "$tmpConfig"
+		# an old pwm overlay (e.g. from another fan service) also claims GPIO18: comment it out
+		sed -i -e 's/^\([[:space:]]*dtoverlay=pwm\(,.*\)\{0,1\}\)$/# (ventus) \1/' "$tmpConfig"
+		{
+			[ -n "$(tail -c1 "$tmpConfig")" ] && echo
+			echo "$beginMark - fan NF-A4x10 (GPIO18 PWM, GPIO17 tacho)"
+			echo "[all]"
+			echo "dtoverlay=ventus-pwm"
+			echo "$endMark"
+		} >> "$tmpConfig"
+		if grep -q '^dtoverlay=ventus-pwm$' "$tmpConfig" ; then
+			if replaceConfig "$tmpConfig" ; then
+				logMessage "dtoverlay=ventus-pwm added to $configFile - reboot needed"
+			fi
+		else
+			rm -f "$tmpConfig"
+			setInstallFailed $EXIT_ERROR "config.txt could not be prepared"
+		fi
+		bootRestore
+	fi
+fi
+
+#### classic GUI (gui-v1): page "Fan" in the main menu
+# Repeatable; after a Venus OS update SetupHelper calls setup again.
+guiV1Script="$scriptDir/gui-v1/gui-v1.sh"
+guiV1 ()
+{
+	local out rc
+	out="$(bash "$guiV1Script" "$1" 2>&1)" ; rc=$?
+	[ -n "$out" ] && while read -r line ; do logMessage "$line" ; done <<< "$out"
+	return $rc
+}
+if [ $scriptAction == 'INSTALL' ] && [ -f "$guiV1Script" ] ; then
+	guiV1 install || logMessage "WARNING: gui-v1 page not hooked in, control keeps running anyway"
+fi
+
+#### uninstall (also after a failed installation)
+if [ $scriptAction == 'UNINSTALL' ] ; then
+	logMessage "++ Uninstalling Ventus"
+	if [ -f "$guiV1Script" ] ; then
+		guiV1 remove
+	fi
+
+	if [ -f "$configFile" ] && grep -qE "^$beginMark|^[[:space:]]*dtoverlay=ventus-" "$configFile" ; then
+		if bootWritable ; then
+			tmpConfig="$configFile.tmp-Ventus"
+			configWithoutVentus "$configFile" "$tmpConfig"
+			if replaceConfig "$tmpConfig" ; then
+				logMessage "dtoverlay=ventus-pwm removed from $configFile"
+			fi
+			bootRestore
+		else
+			logMessage "WARNING: $bootDir not writable, config.txt unchanged"
+		fi
+	fi
+	rm -rf /run/ventus
+	logMessage "settings are kept in $setupOptionsDir"
+fi
+
+# end - endScript does not return
+endScript 'INSTALL_FILES' 'INSTALL_SERVICES'

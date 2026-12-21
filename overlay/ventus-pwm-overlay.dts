@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * ventus-pwm-overlay.dts  (plan B, for Venus OS kernels without pwm-fan)
+ *
+ * Only enables the hardware; the control is done by the service ventus-fand:
+ *   PWM  : GPIO18 (pin 12), ALT5 = PWM0 channel 0 -> /sys/class/pwm/pwmchip0/pwm0
+ *   Tacho: GPIO17 (pin 11), input with internal pull-up
+ *
+ * Build:   dtc -@ -I dts -O dtb -o ventus-pwm.dtbo ventus-pwm-overlay.dts
+ * Use:     /u-boot/config.txt  ->  dtoverlay=ventus-pwm
+ * Parameter: tach_pin=<gpio>   (default 17)
+ */
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2711";
+
+	fragment@0 {
+		target = <&gpio>;
+		__overlay__ {
+			nf_pwm_pins: nf_pwm_pins {
+				brcm,pins = <18>;
+				brcm,function = <2>;	/* ALT5 = PWM0_0 */
+				brcm,pull = <0>;
+			};
+			nf_tach_pins: nf_tach_pins {
+				brcm,pins = <17>;
+				brcm,function = <0>;	/* input */
+				brcm,pull = <2>;	/* Pull-up */
+			};
+		};
+	};
+
+	/* Enable the PWM block; the tacho pins are attached here as well
+	 * so that the pull-up is set when the PWM driver loads. */
+	fragment@1 {
+		target = <&pwm>;
+		__overlay__ {
+			pinctrl-names = "default";
+			pinctrl-0 = <&nf_pwm_pins &nf_tach_pins>;
+			status = "okay";
+		};
+	};
+
+	__overrides__ {
+		tach_pin = <&nf_tach_pins>,"brcm,pins:0";
+	};
+};

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Log: /var/log/Ventus/current  (max. 4 files of 25 kB)
+mkdir -p /var/log/Ventus
+exec multilog t s25000 n4 /var/log/Ventus

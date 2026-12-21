@@ -1,0 +1,18 @@
+# Test environment for the SetupHelper package Ventus:
+# bash, daemontools (svscan/svc/svstat/multilog), python3, kwindrem/SetupHelper
+# in the version used on the Pi, and a ps that answers like BusyBox on Venus OS.
+FROM debian:bookworm-slim
+ARG SH_TAG=v8.24
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        bash daemontools python3 git ca-certificates procps patch \
+    && rm -rf /var/lib/apt/lists/*
+# Venus OS BusyBox "ps" / "ps -lw": same columns as there (SetupHelper parses "ps -lw")
+RUN printf '%s\n' '#!/bin/sh' \
+    'case "$*" in' \
+    '  *l*) echo "S   UID       PID  PPID   VSZ   RSS TTY   STIME TIME     CMD";' \
+    '       exec /usr/bin/ps -eo stat=,user=,pid=,ppid=,vsz=,rss=,tty=,stime=,time=,args= ;;' \
+    '  *)   echo "  PID USER       VSZ STAT COMMAND";' \
+    '       exec /usr/bin/ps -eo pid=,user=,vsz=,stat=,args= ;;' \
+    'esac' > /usr/local/bin/ps && chmod 755 /usr/local/bin/ps
+RUN git clone --depth 1 --branch "$SH_TAG" https://github.com/kwindrem/SetupHelper /opt/SetupHelper \
+    && cat /opt/SetupHelper/version

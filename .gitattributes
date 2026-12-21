@@ -1,0 +1,4 @@
+# Scripts and services run on Linux (Venus OS): always LF
+* text=auto eol=lf
+*.dtbo binary
+*.tar.gz binary

@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * ventus-fan-overlay.dts
+ *
+ * Raspberry Pi 4 + Noctua NF-A4x10 5V PWM (4-pin) on the kernel driver "pwm-fan".
+ *
+ *   PWM  : GPIO18 (pin 12), ALT5 = PWM0 channel 0, 25 kHz (period 40000 ns)
+ *   Tacho: GPIO17 (pin 11), input with pull-up to 3.3 V, 2 pulses/revolution
+ *
+ * The kernel controls the fan itself via the thermal zone "cpu-thermal"
+ * (governor step_wise). Speed: /sys/class/hwmon/hwmonX/fan1_input
+ *
+ * Build:   dtc -@ -I dts -O dtb -o ventus-fan.dtbo ventus-fan-overlay.dts
+ * Use:     /u-boot/config.txt  ->  dtoverlay=ventus-fan
+ *
+ * Parameters (example):
+ *   dtoverlay=ventus-fan,temp0=50000,temp4=70000,hyst=4000
+ *
+ *   temp0..temp4  switching thresholds in milli-degrees C   (default 45/50/55/60/65 C)
+ *   hyst          hysteresis of all thresholds in m C       (default 3000 = 3 C)
+ *   tach_pin      GPIO of the tacho signal                  (default 17)
+ */
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2711";
+
+	/* Pins: PWM output and tacho input with pull-up */
+	fragment@0 {
+		target = <&gpio>;
+		__overlay__ {
+			nf_pwm_pins: nf_pwm_pins {
+				brcm,pins = <18>;
+				brcm,function = <2>;	/* ALT5 = PWM0_0 */
+				brcm,pull = <0>;	/* no pull */
+			};
+			nf_tach_pins: nf_tach_pins {
+				brcm,pins = <17>;
+				brcm,function = <0>;	/* input */
+				brcm,pull = <2>;	/* Pull-up */
+			};
+		};
+	};
+
+	/* Enable PWM block 0 and route it to GPIO18 */
+	fragment@1 {
+		target = <&pwm>;
+		__overlay__ {
+			pinctrl-names = "default";
+			pinctrl-0 = <&nf_pwm_pins>;
+			status = "okay";
+		};
+	};
+
+	/* The fan itself: pwm-fan, both a cooling device and an hwmon sensor */
+	fragment@2 {
+		target-path = "/";
+		__overlay__ {
+			ventus: ventus {
+				compatible = "pwm-fan";
+				pinctrl-names = "default";
+				pinctrl-0 = <&nf_tach_pins>;
+				/* channel 0, 40000 ns = 25 kHz, normal polarity */
+				pwms = <&pwm 0 40000 0>;
+				interrupt-parent = <&gpio>;
+				interrupts = <17 2>;		/* IRQ_TYPE_EDGE_FALLING */
+				pulses-per-revolution = <2>;
+				#cooling-cells = <2>;
+				/* level 0..5 as PWM value 0..255 */
+				cooling-levels = <0 64 102 153 204 255>;
+			};
+		};
+	};
+
+	/* poll the temperature every 2 s so that the control takes effect */
+	fragment@3 {
+		target = <&cpu_thermal>;
+		__overlay__ {
+			polling-delay = <2000>;
+		};
+	};
+
+	/* switching thresholds */
+	fragment@4 {
+		target = <&thermal_trips>;
+		__overlay__ {
+			nf_trip0: nf-trip0 {
+				temperature = <45000>;
+				hysteresis = <3000>;
+				type = "active";
+			};
+			nf_trip1: nf-trip1 {
+				temperature = <50000>;
+				hysteresis = <3000>;
+				type = "active";
+			};
+			nf_trip2: nf-trip2 {
+				temperature = <55000>;
+				hysteresis = <3000>;
+				type = "active";
+			};
+			nf_trip3: nf-trip3 {
+				temperature = <60000>;
+				hysteresis = <3000>;
+				type = "active";
+			};
+			nf_trip4: nf-trip4 {
+				temperature = <65000>;
+				hysteresis = <3000>;
+				type = "active";
+			};
+		};
+	};
+
+	/* threshold -> fan level */
+	fragment@5 {
+		target = <&cooling_maps>;
+		__overlay__ {
+			nf-map0 {
+				trip = <&nf_trip0>;
+				cooling-device = <&ventus 1 1>;
+			};
+			nf-map1 {
+				trip = <&nf_trip1>;
+				cooling-device = <&ventus 2 2>;
+			};
+			nf-map2 {
+				trip = <&nf_trip2>;
+				cooling-device = <&ventus 3 3>;
+			};
+			nf-map3 {
+				trip = <&nf_trip3>;
+				cooling-device = <&ventus 4 4>;
+			};
+			nf-map4 {
+				trip = <&nf_trip4>;
+				cooling-device = <&ventus 5 5>;
+			};
+		};
+	};
+
+	__overrides__ {
+		temp0 = <&nf_trip0>,"temperature:0";
+		temp1 = <&nf_trip1>,"temperature:0";
+		temp2 = <&nf_trip2>,"temperature:0";
+		temp3 = <&nf_trip3>,"temperature:0";
+		temp4 = <&nf_trip4>,"temperature:0";
+		hyst  = <&nf_trip0>,"hysteresis:0",
+			<&nf_trip1>,"hysteresis:0",
+			<&nf_trip2>,"hysteresis:0",
+			<&nf_trip3>,"hysteresis:0",
+			<&nf_trip4>,"hysteresis:0";
+		tach_pin = <&nf_tach_pins>,"brcm,pins:0",
+			   <&ventus>,"interrupts:0";
+	};
+};

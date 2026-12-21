@@ -1,0 +1,4 @@
+#!/bin/sh
+# Log: /var/log/ventus-dbus/current
+mkdir -p /var/log/ventus-dbus
+exec multilog t s25000 n4 /var/log/ventus-dbus

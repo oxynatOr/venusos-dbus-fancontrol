@@ -1,0 +1,4 @@
+#!/bin/sh
+# daemontools service for Venus OS: /service/ventus -> /data/ventus/service
+exec 2>&1
+exec /usr/bin/python3 -u /data/ventus/ventus-fand.py -c /data/ventus/ventus.conf

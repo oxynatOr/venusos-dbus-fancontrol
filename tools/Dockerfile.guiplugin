@@ -1,0 +1,11 @@
+# Builds the gui-v2 plugin with the official compiler from gui-v2/tools
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        python3 git ca-certificates qt6-base-dev-tools qt6-l10n-tools \
+    && rm -rf /var/lib/apt/lists/*
+ARG GUIV2_TAG=v1.4.9
+RUN git clone --depth 1 --branch "$GUIV2_TAG" --filter=blob:none --sparse \
+        https://github.com/victronenergy/gui-v2.git /opt/gui-v2 \
+    && cd /opt/gui-v2 && git sparse-checkout set tools
+ENV PATH="/usr/lib/qt6/libexec:/usr/lib/qt6/bin:${PATH}"
+WORKDIR /work

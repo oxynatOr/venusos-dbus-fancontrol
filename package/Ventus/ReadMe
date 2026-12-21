@@ -1,0 +1,44 @@
+Ventus - fan control for Venus OS on the Raspberry Pi 4
+=======================================================
+
+Fan: Noctua NF-A4x10 5V PWM (4-pin, 25 kHz, 2 tacho pulses per revolution)
+  PWM   (blue)   -> GPIO18, pin 12
+  Tacho (green)  -> GPIO17, pin 11 (pull-up to 3.3 V only!)
+  +5 V (yellow) -> pin 4, GND (black) -> pin 6
+
+Requires: SetupHelper (kwindrem), Venus OS v3.00 or later, Raspberry Pi.
+
+The package installs
+  /u-boot/overlays/ventus-pwm.dtbo     DT overlay (PWM0 on GPIO18, pull-up on GPIO17)
+  /u-boot/config.txt                   block "#### Ventus begin ... end"
+  Service Ventus                       control by CPU temperature
+  Service VentusDbus                   display and control in Venus OS
+                                       (com.victronenergy.switch.ventus)
+
+An active "dtoverlay=pwm" (e.g. from another fan service) is commented out
+because it also claims GPIO18. Leftovers of a manual installation with
+install.sh (/data/ventus, entries in /data/rc.local) are switched off; their
+configuration and UI state are taken over.
+
+Settings (kept across updates and uninstall)
+  /data/setupOptions/Ventus/ventus.conf          configuration
+  /data/setupOptions/Ventus/ventus.conf.default  template of the package version
+  /data/setupOptions/Ventus/ui-state.json        values chosen in Venus OS
+After changing the conf:  svc -t /service/Ventus /service/VentusDbus
+
+Installation
+  Copy the folder Ventus to /data/Ventus. PackageManager finds the package
+  by itself (Settings > PackageManager > Active packages); install it there.
+  Or on the console:  /data/Ventus/setup  (i = install)
+  A reboot is needed after the first installation.
+
+Checking
+  sh /data/Ventus/check.sh
+  sh /data/Ventus/status.sh -w
+  Logs: /var/log/Ventus/current, /var/log/VentusDbus/current
+
+Venus OS update
+  SetupHelper reinstalls the package automatically after the update. If the
+  update replaced config.txt, the package adds the overlay again and reports
+  "reboot needed". Until that reboot the fan runs without control
+  (usually at full speed).
